@@ -1,0 +1,1174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>DATA MIRROR — Behind the Algorithm</title>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Bebas+Neue&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <style>
+    *,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+    :root{
+      --bg:#050810;--surface:#090d18;--card:#0c1220;--card2:#0f1628;
+      --b1:rgba(0,255,136,.08);--b2:rgba(0,255,136,.2);--b3:rgba(0,255,136,.4);
+      --green:#00ff88;--cyan:#00d4ff;--red:#ff3355;--gold:#ffc940;--purple:#9d6fff;--orange:#ff7c2a;
+      --text:#9ab8c8;--muted:#3d5a6a;--head:#dff0f8;
+      --mono:'Space Mono',monospace;--display:'Bebas Neue',sans-serif;--body:'DM Sans',sans-serif;
+    }
+    html,body{background:var(--bg);font-family:var(--body);color:var(--text);overflow-x:hidden;cursor:none;scroll-behavior:smooth}
+
+    /* Cursor */
+    #C{position:fixed;pointer-events:none;z-index:9999;transform:translate(-50%,-50%);transition:transform .08s}
+    #C-dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green)}
+    #C-ring{position:fixed;pointer-events:none;z-index:9998;transform:translate(-50%,-50%);width:28px;height:28px;border-radius:50%;border:1px solid rgba(0,255,136,.5);transition:left .1s,top .1s}
+    body:has(button:hover) #C-dot, body:has(a:hover) #C-dot{transform:scale(2)}
+
+    /* Atmosphere */
+    .atmos{position:fixed;inset:0;pointer-events:none;z-index:0}
+    .grid{position:absolute;inset:0;background-image:linear-gradient(rgba(0,255,136,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(0,255,136,.025) 1px,transparent 1px);background-size:48px 48px}
+    .blob1{position:absolute;width:600px;height:600px;border-radius:50%;top:-150px;right:-100px;background:radial-gradient(circle,rgba(0,255,136,.06),transparent 65%);animation:blob 11s ease-in-out infinite}
+    .blob2{position:absolute;width:500px;height:500px;border-radius:50%;bottom:10%;left:-80px;background:radial-gradient(circle,rgba(0,212,255,.05),transparent 65%);animation:blob 15s ease-in-out infinite reverse}
+    .scan{position:absolute;inset:0;background:linear-gradient(180deg,transparent 0%,rgba(0,255,136,.012) 50%,transparent 100%);background-size:100% 6px;animation:scan 8s linear infinite}
+    @keyframes blob{0%,100%{transform:scale(1)}50%{transform:scale(1.15)}}
+    @keyframes scan{to{background-position:0 100vh}}
+
+    /* Layout */
+    .page{position:relative;z-index:1;max-width:1200px;margin:0 auto;padding:48px 24px 100px}
+
+    /* Hero */
+    .hero{margin-bottom:48px;padding-bottom:40px;border-bottom:1px solid var(--b1)}
+    .eyebrow{font-family:var(--mono);font-size:.58rem;letter-spacing:.25em;text-transform:uppercase;color:var(--green);display:flex;align-items:center;gap:10px;margin-bottom:20px}
+    .eyebrow::before{content:'';width:24px;height:1px;background:var(--green)}
+    .hero-title{font-family:var(--display);font-size:clamp(4rem,10vw,8rem);line-height:.9;letter-spacing:.02em;color:var(--head);margin-bottom:20px}
+    .hero-title span{color:var(--green);text-shadow:0 0 40px rgba(0,255,136,.4)}
+    .hero-sub{font-size:clamp(.9rem,1.5vw,1rem);color:var(--muted);line-height:1.8;max-width:600px}
+
+    /* Alert bar */
+    .alert-bar{background:rgba(255,51,85,.07);border:1px solid rgba(255,51,85,.25);border-radius:6px;padding:14px 18px;display:flex;align-items:center;gap:12px;margin-bottom:32px}
+    .alert-dot{width:8px;height:8px;border-radius:50%;background:var(--red);flex-shrink:0;animation:pulse 1s ease-in-out infinite}
+    @keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(255,51,85,.5)}50%{opacity:.7;box-shadow:0 0 0 6px rgba(255,51,85,0)}}
+    .alert-text{font-size:.82rem;color:var(--text)}.alert-text strong{color:var(--red)}
+
+    /* Nav tabs */
+    .nav-tabs{display:flex;gap:2px;background:var(--card);border:1px solid var(--b1);border-radius:8px;padding:4px;margin-bottom:36px;flex-wrap:wrap}
+    .nav-tab{flex:1;min-width:100px;padding:10px 14px;background:transparent;border:none;color:var(--muted);font-family:var(--mono);font-size:.58rem;letter-spacing:.1em;text-transform:uppercase;cursor:none;border-radius:6px;transition:all .2s;white-space:nowrap}
+    .nav-tab:hover:not(.active){background:rgba(255,255,255,.03);color:var(--text)}
+    .nav-tab.active{background:rgba(0,255,136,.1);color:var(--green);box-shadow:inset 0 0 0 1px rgba(0,255,136,.2)}
+
+    /* Content panels */
+    .panel{display:none}.panel.active{display:block}
+
+    /* Two-col */
+    .two-col{display:grid;grid-template-columns:1fr 360px;gap:24px;align-items:start}
+    @media(max-width:860px){.two-col{grid-template-columns:1fr}.sidebar{position:relative!important;top:0!important}}
+
+    /* Sidebar (sticky profile) */
+    .sidebar{position:sticky;top:24px;background:var(--card);border:1px solid var(--b2);border-radius:12px;overflow:hidden;max-height:calc(100vh - 48px);overflow-y:auto}
+    .sidebar::-webkit-scrollbar{width:3px}.sidebar::-webkit-scrollbar-thumb{background:var(--b2)}
+
+    .sb-head{padding:20px;border-bottom:1px solid var(--b1);background:linear-gradient(135deg,rgba(0,255,136,.04),transparent)}
+    .sb-id{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+    .avatar{width:46px;height:46px;border-radius:50%;background:conic-gradient(var(--green),var(--cyan),var(--purple),var(--green));display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:1.1rem;color:var(--bg);font-weight:700;flex-shrink:0}
+    .sb-name{font-family:var(--display);font-size:1.4rem;color:var(--head);letter-spacing:.05em}
+    .sb-status{font-family:var(--mono);font-size:.55rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+
+    .score-row{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+    .score-chip{background:rgba(0,0,0,.3);border:1px solid var(--b1);border-radius:6px;padding:8px;text-align:center}
+    .score-chip-val{font-family:var(--mono);font-size:.95rem;color:var(--green);font-weight:700;display:block}
+    .score-chip-label{font-family:var(--mono);font-size:.48rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin-top:2px}
+
+    .sb-section{padding:14px 18px;border-bottom:1px solid var(--b1)}
+    .sb-section:last-child{border-bottom:none}
+    .sb-sec-title{font-family:var(--mono);font-size:.55rem;letter-spacing:.15em;text-transform:uppercase;color:var(--green);margin-bottom:10px;display:flex;align-items:center;gap:7px}
+    .sb-sec-title::before{content:'';width:4px;height:4px;border-radius:50%;background:var(--green);flex-shrink:0}
+
+    .dr{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid rgba(0,255,136,.04);font-size:.78rem}
+    .dr:last-child{border-bottom:none}
+    .dl{color:var(--muted)}.dv{font-family:var(--mono);font-size:.7rem;color:var(--text);text-align:right;max-width:160px;word-break:break-all}
+    .dv.hi{color:var(--green)}.dv.warn{color:var(--gold)}.dv.danger{color:var(--red)}
+
+    /* Interest bars */
+    .ibar{margin-bottom:8px}
+    .ibar-top{display:flex;justify-content:space-between;margin-bottom:4px}
+    .ibar-name{font-size:.75rem;color:var(--text)}.ibar-pct{font-family:var(--mono);font-size:.68rem;color:var(--muted)}
+    .ibar-track{background:rgba(255,255,255,.04);border-radius:2px;height:4px;overflow:hidden}
+    .ibar-fill{height:100%;border-radius:2px;transition:width .7s cubic-bezier(.4,0,.2,1)}
+
+    /* Ad tags */
+    .ad-pool{display:flex;flex-wrap:wrap;gap:5px}
+    .atag{font-family:var(--mono);font-size:.54rem;padding:3px 9px;border-radius:3px;letter-spacing:.06em}
+    .atag.t1{background:rgba(255,51,85,.1);border:1px solid rgba(255,51,85,.22);color:var(--red)}
+    .atag.t2{background:rgba(255,201,64,.07);border:1px solid rgba(255,201,64,.18);color:var(--gold)}
+    .atag.t3{background:rgba(0,255,136,.06);border:1px solid rgba(0,255,136,.14);color:var(--green)}
+
+    /* Timeline */
+    .tl{max-height:180px;overflow-y:auto}.tl::-webkit-scrollbar{width:2px}.tl::-webkit-scrollbar-thumb{background:var(--b1)}
+    .tl-item{display:flex;gap:8px;margin-bottom:8px}
+    .tl-dot{width:7px;height:7px;border-radius:50%;background:var(--green);flex-shrink:0;margin-top:5px}
+    .tl-dot.r{background:var(--red)}.tl-dot.g{background:var(--gold)}
+    .tl-ts{font-family:var(--mono);font-size:.56rem;color:var(--muted)}
+    .tl-msg{font-size:.76rem;color:var(--text)}
+
+    /* Main content sections */
+    .sec{margin-bottom:40px}
+    .sec-label{font-family:var(--mono);font-size:.58rem;letter-spacing:.2em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:12px;margin-bottom:20px}
+    .sec-label::after{content:'';flex:1;height:1px;background:var(--b1)}
+
+    /* Topic cards */
+    .topic-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    @media(max-width:600px){.topic-grid{grid-template-columns:1fr}}
+    .tcard{background:var(--card);border:1px solid var(--b1);border-radius:10px;padding:16px;cursor:none;transition:all .22s;position:relative;overflow:hidden}
+    .tcard:hover{border-color:var(--b2);transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,0,0,.4)}
+    .tcard.sel{border-color:var(--green);background:rgba(0,255,136,.04)}
+    .tcard::after{content:'';position:absolute;bottom:0;left:0;height:2px;background:var(--green);width:0;transition:width .3s}
+    .tcard:hover::after,.tcard.sel::after{width:100%}
+    .tcard-head{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px}
+    .tcard h4{font-family:var(--display);font-size:1.05rem;color:var(--head);letter-spacing:.04em}
+    .tcard-cpm{font-family:var(--mono);font-size:.6rem;color:var(--gold);background:rgba(255,201,64,.08);border:1px solid rgba(255,201,64,.15);border-radius:3px;padding:2px 7px}
+    .tcard p{font-size:.78rem;color:var(--muted);line-height:1.5;margin-bottom:8px}
+    .tcard-tags{display:flex;flex-wrap:wrap;gap:4px}
+    .tcard-tag{font-family:var(--mono);font-size:.5rem;padding:2px 7px;border-radius:2px;border:1px solid rgba(0,255,136,.1);color:var(--muted)}
+    .hover-bar{position:absolute;bottom:0;left:0;height:2px;background:var(--cyan);width:0;opacity:0;transition:opacity .2s}
+    .tcard:hover .hover-bar{opacity:1}
+    .hover-timer{font-family:var(--mono);font-size:.52rem;color:var(--cyan);margin-top:6px;min-height:14px}
+
+    /* Map */
+    #map{width:100%;height:320px;border-radius:10px;overflow:hidden;border:1px solid var(--b2);background:#0a0f1a}
+    .map-wrap{position:relative}
+    .map-overlay{position:absolute;top:12px;left:12px;z-index:400;background:rgba(5,8,16,.85);border:1px solid var(--b2);border-radius:6px;padding:10px 14px;backdrop-filter:blur(8px)}
+    .map-overlay p{font-family:var(--mono);font-size:.58rem;color:var(--green);margin-bottom:3px;letter-spacing:.1em;text-transform:uppercase}
+    .map-overlay span{font-size:.75rem;color:var(--text)}
+    .map-accuracy{position:absolute;top:12px;right:12px;z-index:400;background:rgba(5,8,16,.85);border:1px solid var(--b1);border-radius:6px;padding:8px 12px}
+    .map-accuracy p{font-family:var(--mono);font-size:.55rem;color:var(--muted);text-transform:uppercase;letter-spacing:.1em}
+    .map-accuracy span{font-family:var(--mono);font-size:.72rem;color:var(--gold)}
+    .loc-loading{display:flex;align-items:center;justify-content:center;height:320px;flex-direction:column;gap:12px;border:1px solid var(--b1);border-radius:10px;background:var(--card)}
+    .loc-loading p{font-family:var(--mono);font-size:.65rem;color:var(--muted);letter-spacing:.1em;text-transform:uppercase}
+    .spin{width:32px;height:32px;border-radius:50%;border:2px solid var(--b1);border-top-color:var(--green);animation:spin 1s linear infinite}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    .loc-btn{background:rgba(0,255,136,.1);border:1px solid var(--b2);color:var(--green);font-family:var(--mono);font-size:.6rem;letter-spacing:.12em;text-transform:uppercase;padding:10px 20px;border-radius:6px;cursor:none;transition:all .2s}
+    .loc-btn:hover{background:rgba(0,255,136,.18)}
+
+    /* IP data grid */
+    .ip-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+    @media(max-width:500px){.ip-grid{grid-template-columns:1fr}}
+    .ip-card{background:var(--card);border:1px solid var(--b1);border-radius:8px;padding:14px}
+    .ip-card-label{font-family:var(--mono);font-size:.54rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:5px}
+    .ip-card-val{font-size:.88rem;color:var(--head);font-weight:500}
+    .ip-card-sub{font-family:var(--mono);font-size:.6rem;color:var(--muted);margin-top:2px}
+
+    /* Social lookup */
+    .social-form{background:var(--card);border:1px solid var(--b1);border-radius:10px;padding:24px;margin-bottom:20px}
+    .social-form h3{font-family:var(--display);font-size:1.6rem;color:var(--head);margin-bottom:6px;letter-spacing:.04em}
+    .social-form p{font-size:.82rem;color:var(--muted);margin-bottom:18px;line-height:1.6}
+    .input-row{display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+    .input-wrap{position:relative;flex:1;min-width:200px}
+    .input-prefix{position:absolute;left:12px;top:50%;transform:translateY(-50%);font-family:var(--mono);font-size:.75rem;color:var(--muted);pointer-events:none}
+    .social-input{width:100%;background:var(--surface);border:1px solid var(--b1);border-radius:6px;padding:11px 12px 11px 28px;font-family:var(--mono);font-size:.78rem;color:var(--head);outline:none;transition:border-color .2s;cursor:none}
+    .social-input:focus{border-color:var(--b3)}
+    .platform-select{background:var(--surface);border:1px solid var(--b1);border-radius:6px;padding:11px 12px;font-family:var(--mono);font-size:.72rem;color:var(--text);outline:none;cursor:none}
+    .lookup-btn{background:linear-gradient(135deg,rgba(0,255,136,.15),rgba(0,212,255,.08));border:1px solid var(--b2);color:var(--green);font-family:var(--mono);font-size:.62rem;letter-spacing:.12em;text-transform:uppercase;padding:11px 20px;border-radius:6px;cursor:none;transition:all .2s;white-space:nowrap}
+    .lookup-btn:hover{background:rgba(0,255,136,.2);box-shadow:0 0 16px rgba(0,255,136,.15)}
+    .lookup-btn:disabled{opacity:.4;cursor:not-allowed}
+
+    .result-card{background:var(--card2);border:1px solid var(--b2);border-radius:10px;padding:20px;margin-bottom:12px;animation:fadeSlide .4s ease}
+    @keyframes fadeSlide{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+    .result-card-head{display:flex;align-items:center;gap:14px;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--b1)}
+    .result-avatar{width:48px;height:48px;border-radius:50%;background:linear-gradient(135deg,var(--green),var(--cyan));display:flex;align-items:center;justify-content:center;font-family:var(--display);font-size:1.3rem;color:var(--bg);flex-shrink:0}
+    .result-avatar img{width:100%;height:100%;border-radius:50%;object-fit:cover}
+    .result-name{font-family:var(--display);font-size:1.2rem;color:var(--head);letter-spacing:.04em}
+    .result-handle{font-family:var(--mono);font-size:.62rem;color:var(--muted)}
+    .result-platform{font-family:var(--mono);font-size:.56rem;padding:3px 10px;border-radius:3px;background:rgba(0,255,136,.08);border:1px solid var(--b2);color:var(--green);margin-left:auto}
+    .result-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+    .result-stat{background:rgba(0,0,0,.3);border-radius:6px;padding:10px;text-align:center}
+    .result-stat-val{font-family:var(--display);font-size:1.1rem;color:var(--head);display:block;letter-spacing:.04em}
+    .result-stat-label{font-family:var(--mono);font-size:.52rem;color:var(--muted);text-transform:uppercase;letter-spacing:.1em}
+    .result-fact{display:flex;align-items:flex-start;gap:8px;font-size:.78rem;color:var(--text);margin-bottom:6px;line-height:1.5}
+    .result-fact::before{content:'▸';color:var(--green);flex-shrink:0;margin-top:1px}
+    .result-links{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+    .result-link{font-family:var(--mono);font-size:.58rem;padding:6px 12px;border-radius:4px;border:1px solid var(--b1);color:var(--muted);text-decoration:none;transition:all .2s;cursor:none}
+    .result-link:hover{border-color:var(--b2);color:var(--green)}
+    .result-warning{background:rgba(255,51,85,.06);border:1px solid rgba(255,51,85,.15);border-radius:6px;padding:10px 14px;margin-top:10px;font-size:.76rem;color:var(--text)}
+    .result-warning strong{color:var(--red)}
+    .result-disclaimer{background:rgba(255,201,64,.05);border:1px solid rgba(255,201,64,.15);border-radius:6px;padding:10px 14px;margin-top:8px;font-size:.72rem;color:var(--muted);line-height:1.5}
+
+    /* Fingerprint display */
+    .fp-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+    .fp-row{padding:8px 10px;background:var(--card);border:1px solid var(--b1);border-radius:6px}
+    .fp-key{font-family:var(--mono);font-size:.54rem;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:2px}
+    .fp-val{font-family:var(--mono);font-size:.68rem;color:var(--text);word-break:break-all}
+    .fp-val.green{color:var(--green)}.fp-val.gold{color:var(--gold)}
+
+    /* Psycho bars */
+    .psycho-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    .pcard{background:rgba(0,0,0,.2);border:1px solid var(--b1);border-radius:8px;padding:12px}
+    .plabel{font-family:var(--mono);font-size:.52rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:5px}
+    .pval{font-family:var(--display);font-size:.95rem;color:var(--head);letter-spacing:.04em}
+    .pbar-track{background:rgba(255,255,255,.04);height:3px;border-radius:2px;margin-top:6px;overflow:hidden}
+    .pbar-fill{height:100%;border-radius:2px;transition:width .8s ease}
+
+    /* Battery */
+    .battery-wrap{display:flex;align-items:center;gap:10px}
+    .battery-icon{position:relative;width:40px;height:20px;border:2px solid var(--muted);border-radius:3px;padding:2px}
+    .battery-icon::after{content:'';position:absolute;right:-5px;top:50%;transform:translateY(-50%);width:4px;height:10px;background:var(--muted);border-radius:0 2px 2px 0}
+    .battery-fill{height:100%;border-radius:1px;transition:width .5s}
+    .battery-val{font-family:var(--mono);font-size:.75rem;color:var(--text)}
+    .battery-charging{font-family:var(--mono);font-size:.6rem;color:var(--green)}
+
+    /* Connection */
+    .conn-bars{display:flex;align-items:flex-end;gap:3px;height:24px}
+    .conn-bar{width:6px;border-radius:1px;background:var(--muted);transition:background .3s}
+    .conn-bar.active{background:var(--green)}
+
+    /* Heatmap canvas */
+    #heatmap-canvas{position:fixed;inset:0;pointer-events:none;z-index:2;opacity:.5}
+
+    /* Reveal */
+    .reveal{opacity:0;transform:translateY(16px);transition:opacity .6s,transform .6s}
+    .reveal.on{opacity:1;transform:none}
+
+    @keyframes fadeUp{to{opacity:1;transform:none}}
+    .page-header{animation:fadeUp .6s ease forwards .1s;opacity:0;transform:translateY(12px)}
+
+    /* Responsive */
+    @media(max-width:600px){.score-row{grid-template-columns:repeat(3,1fr)}.psycho-grid{grid-template-columns:1fr}.result-grid{grid-template-columns:repeat(2,1fr)}.fp-grid{grid-template-columns:1fr}.ip-grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+
+<div id="C"><div id="C-dot"></div></div>
+<div id="C-ring"></div>
+<canvas id="heatmap-canvas"></canvas>
+
+<div class="atmos"><div class="grid"></div><div class="blob1"></div><div class="blob2"></div><div class="scan"></div></div>
+
+<div class="page">
+
+  <!-- Hero -->
+  <div class="hero page-header">
+    <p class="eyebrow">Data Mirror — Profiling Engine v3</p>
+    <h1 class="hero-title">YOUR<br><span>DIGITAL</span><br>MIRROR</h1>
+    <p class="hero-sub">This page collects real data about you — device fingerprint, IP metadata, geolocation, behavioural patterns, and more. Everything shown is genuinely captured from your browser right now.</p>
+  </div>
+
+  <div class="alert-bar reveal">
+    <div class="alert-dot"></div>
+    <div class="alert-text"><strong>LIVE DATA COLLECTION ACTIVE</strong> — Device fingerprint computed. IP metadata retrieved. Mouse heatmap recording. All data shown is real and captured from your current session.</div>
+  </div>
+
+  <!-- Nav -->
+  <div class="nav-tabs reveal">
+    <button class="nav-tab active" data-panel="behaviour">Behaviour</button>
+    <button class="nav-tab" data-panel="location">Location</button>
+    <button class="nav-tab" data-panel="device">Device</button>
+    <button class="nav-tab" data-panel="social">Social Lookup</button>
+    <button class="nav-tab" data-panel="exposure">Data Exposure</button>
+  </div>
+
+  <!-- ══════════════════ BEHAVIOUR PANEL ══════════════════ -->
+  <div class="panel active two-col" id="panel-behaviour">
+    <div>
+      <div class="sec reveal">
+        <p class="sec-label">01 // Topic Interests — hover + click to build profile</p>
+        <div class="topic-grid">
+          <div class="tcard" data-topic="Technology" data-cat="tech" data-cpm="8.50">
+            <div class="tcard-head"><h4>🔧 Technology</h4><span class="tcard-cpm">$8.50 CPM</span></div>
+            <p>AI, software, hardware, emerging tech</p>
+            <div class="tcard-tags"><span class="tcard-tag">AI/ML</span><span class="tcard-tag">Software</span><span class="tcard-tag">Cloud</span></div>
+            <div class="hover-timer"></div>
+            <div class="hover-bar"></div>
+          </div>
+          <div class="tcard" data-topic="Fitness" data-cat="health" data-cpm="11.20">
+            <div class="tcard-head"><h4>💪 Fitness</h4><span class="tcard-cpm">$11.20 CPM</span></div>
+            <p>Workouts, nutrition, mental wellness</p>
+            <div class="tcard-tags"><span class="tcard-tag">Wellness</span><span class="tcard-tag">Sport</span><span class="tcard-tag">Nutrition</span></div>
+            <div class="hover-timer"></div>
+            <div class="hover-bar"></div>
+          </div>
+          <div class="tcard" data-topic="Finance" data-cat="finance" data-cpm="15.60">
+            <div class="tcard-head"><h4>💰 Finance</h4><span class="tcard-cpm">$15.60 CPM</span></div>
+            <p>Investing, crypto, personal finance</p>
+            <div class="tcard-tags"><span class="tcard-tag">Stocks</span><span class="tcard-tag">Crypto</span><span class="tcard-tag">Banking</span></div>
+            <div class="hover-timer"></div>
+            <div class="hover-bar"></div>
+          </div>
+          <div class="tcard" data-topic="Gaming" data-cat="entertainment" data-cpm="4.80">
+            <div class="tcard-head"><h4>🎮 Gaming</h4><span class="tcard-cpm">$4.80 CPM</span></div>
+            <p>Games, esports, streaming culture</p>
+            <div class="tcard-tags"><span class="tcard-tag">Console</span><span class="tcard-tag">PC</span><span class="tcard-tag">Mobile</span></div>
+            <div class="hover-timer"></div>
+            <div class="hover-bar"></div>
+          </div>
+          <div class="tcard" data-topic="Fashion" data-cat="lifestyle" data-cpm="7.40">
+            <div class="tcard-head"><h4>👔 Fashion</h4><span class="tcard-cpm">$7.40 CPM</span></div>
+            <p>Trends, style, sustainable fashion</p>
+            <div class="tcard-tags"><span class="tcard-tag">Style</span><span class="tcard-tag">Trends</span><span class="tcard-tag">Shopping</span></div>
+            <div class="hover-timer"></div>
+            <div class="hover-bar"></div>
+          </div>
+          <div class="tcard" data-topic="Travel" data-cat="lifestyle" data-cpm="9.10">
+            <div class="tcard-head"><h4>✈️ Travel</h4><span class="tcard-cpm">$9.10 CPM</span></div>
+            <p>Destinations, travel hacks, culture</p>
+            <div class="tcard-tags"><span class="tcard-tag">Flights</span><span class="tcard-tag">Hotels</span><span class="tcard-tag">Culture</span></div>
+            <div class="hover-timer"></div>
+            <div class="hover-bar"></div>
+          </div>
+          <div class="tcard" data-topic="Food" data-cat="lifestyle" data-cpm="5.20">
+            <div class="tcard-head"><h4>🍕 Food</h4><span class="tcard-cpm">$5.20 CPM</span></div>
+            <p>Recipes, restaurants, culinary trends</p>
+            <div class="tcard-tags"><span class="tcard-tag">Recipes</span><span class="tcard-tag">Dining</span><span class="tcard-tag">Delivery</span></div>
+            <div class="hover-timer"></div>
+            <div class="hover-bar"></div>
+          </div>
+          <div class="tcard" data-topic="Music" data-cat="entertainment" data-cpm="3.90">
+            <div class="tcard-head"><h4>🎵 Music</h4><span class="tcard-cpm">$3.90 CPM</span></div>
+            <p>Albums, concerts, music production</p>
+            <div class="tcard-tags"><span class="tcard-tag">Streaming</span><span class="tcard-tag">Live</span><span class="tcard-tag">Production</span></div>
+            <div class="hover-timer"></div>
+            <div class="hover-bar"></div>
+          </div>
+          <div class="tcard" data-topic="Politics" data-cat="news" data-cpm="1.80">
+            <div class="tcard-head"><h4>🗳️ Politics</h4><span class="tcard-cpm">$1.80 CPM</span></div>
+            <p>News, policy, global events</p>
+            <div class="tcard-tags"><span class="tcard-tag">News</span><span class="tcard-tag">Policy</span><span class="tcard-tag">Global</span></div>
+            <div class="hover-timer"></div>
+            <div class="hover-bar"></div>
+          </div>
+          <div class="tcard" data-topic="Parenting" data-cat="health" data-cpm="12.80">
+            <div class="tcard-head"><h4>👶 Parenting</h4><span class="tcard-cpm">$12.80 CPM</span></div>
+            <p>Child development, education, family</p>
+            <div class="tcard-tags"><span class="tcard-tag">Family</span><span class="tcard-tag">Education</span><span class="tcard-tag">Baby</span></div>
+            <div class="hover-timer"></div>
+            <div class="hover-bar"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="sb-head">
+        <div class="sb-id">
+          <div class="avatar" id="avatarEl">?</div>
+          <div>
+            <div class="sb-name">PROFILE #<span id="pid">------</span></div>
+            <div class="sb-status" id="pstatus">Initialising...</div>
+          </div>
+        </div>
+        <div class="score-row">
+          <div class="score-chip"><span class="score-chip-val" id="scoreVal">0</span><span class="score-chip-label">Score</span></div>
+          <div class="score-chip"><span class="score-chip-val" id="cpmVal">$0</span><span class="score-chip-label">Avg CPM</span></div>
+          <div class="score-chip"><span class="score-chip-val" id="pctVal">0%</span><span class="score-chip-label">Complete</span></div>
+        </div>
+      </div>
+
+      <div class="sb-section">
+        <p class="sb-sec-title">Behavioural Signals</p>
+        <div class="dr"><span class="dl">Session time</span><span class="dv" id="s-time">0s</span></div>
+        <div class="dr"><span class="dl">Clicks</span><span class="dv" id="s-clicks">0</span></div>
+        <div class="dr"><span class="dl">Scroll depth</span><span class="dv" id="s-scroll">0%</span></div>
+        <div class="dr"><span class="dl">Hover time total</span><span class="dv" id="s-hover">0s</span></div>
+        <div class="dr"><span class="dl">Cards explored</span><span class="dv" id="s-cards">0</span></div>
+        <div class="dr"><span class="dl">Reading speed</span><span class="dv" id="s-read">—</span></div>
+        <div class="dr"><span class="dl">Idle periods</span><span class="dv" id="s-idle">0</span></div>
+        <div class="dr"><span class="dl">Tab switches</span><span class="dv" id="s-tabs">0</span></div>
+        <div class="dr"><span class="dl">Mouse speed</span><span class="dv" id="s-mspeed">—</span></div>
+        <div class="dr"><span class="dl">Rage clicks</span><span class="dv" id="s-rage" class="warn">0</span></div>
+      </div>
+
+      <div class="sb-section">
+        <p class="sb-sec-title">Interest Weights</p>
+        <div id="ibars"><span style="color:var(--muted);font-size:.72rem">Interact to reveal...</span></div>
+      </div>
+
+      <div class="sb-section">
+        <p class="sb-sec-title">Ad Targeting Categories</p>
+        <div class="ad-pool" id="adpool"><span style="color:var(--muted);font-size:.72rem">None yet</span></div>
+      </div>
+
+      <div class="sb-section">
+        <p class="sb-sec-title">Psychographic</p>
+        <div class="psycho-grid">
+          <div class="pcard"><div class="plabel">Engagement</div><div class="pval" id="py-eng">—</div><div class="pbar-track"><div class="pbar-fill" id="py-eng-b" style="width:0;background:var(--green)"></div></div></div>
+          <div class="pcard"><div class="plabel">Curiosity</div><div class="pval" id="py-cur">—</div><div class="pbar-track"><div class="pbar-fill" id="py-cur-b" style="width:0;background:var(--purple)"></div></div></div>
+          <div class="pcard"><div class="plabel">Spend Intent</div><div class="pval" id="py-sp">—</div><div class="pbar-track"><div class="pbar-fill" id="py-sp-b" style="width:0;background:var(--gold)"></div></div></div>
+          <div class="pcard"><div class="plabel">Impulsivity</div><div class="pval" id="py-imp">—</div><div class="pbar-track"><div class="pbar-fill" id="py-imp-b" style="width:0;background:var(--red)"></div></div></div>
+        </div>
+      </div>
+
+      <div class="sb-section">
+        <p class="sb-sec-title">Event Log</p>
+        <div class="tl" id="tl"></div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- ══════════════════ LOCATION PANEL ══════════════════ -->
+  <div class="panel" id="panel-location">
+    <div class="sec reveal">
+      <p class="sec-label">01 // IP Geolocation — captured without permission</p>
+      <div id="ip-data-grid" class="ip-grid" style="margin-bottom:24px">
+        <div class="ip-card"><div class="ip-card-label">IP Address</div><div class="ip-card-val" id="ip-addr">Loading...</div></div>
+        <div class="ip-card"><div class="ip-card-label">Location</div><div class="ip-card-val" id="ip-city">—</div><div class="ip-card-sub" id="ip-country">—</div></div>
+        <div class="ip-card"><div class="ip-card-label">ISP / Organisation</div><div class="ip-card-val" id="ip-org">—</div></div>
+        <div class="ip-card"><div class="ip-card-label">Timezone</div><div class="ip-card-val" id="ip-tz">—</div></div>
+        <div class="ip-card"><div class="ip-card-label">Currency</div><div class="ip-card-val" id="ip-currency">—</div></div>
+        <div class="ip-card"><div class="ip-card-label">ASN</div><div class="ip-card-val" id="ip-asn">—</div></div>
+      </div>
+    </div>
+
+    <div class="sec reveal">
+      <p class="sec-label">02 // Precise GPS Location — requires permission</p>
+      <div id="loc-ui">
+        <div class="loc-loading" id="loc-prompt">
+          <div class="spin"></div>
+          <p>Click below to request precise GPS location</p>
+          <button class="loc-btn" id="loc-btn" onclick="requestGPS()">📍 Request GPS Location</button>
+        </div>
+      </div>
+      <div style="margin-top:12px;padding:12px 16px;background:rgba(255,201,64,.05);border:1px solid rgba(255,201,64,.12);border-radius:6px;font-size:.75rem;color:var(--muted);line-height:1.5">
+        ⚠️ <strong style="color:var(--gold)">Educational note:</strong> IP geolocation above is automatic — no permission needed. GPS requires browser permission and gives accuracy within ~5 metres. Apps and websites use both methods. Your IP location is already shown above without you clicking anything.
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════ DEVICE PANEL ══════════════════ -->
+  <div class="panel" id="panel-device">
+    <div class="sec reveal">
+      <p class="sec-label">01 // Device Fingerprint — your unique identifier</p>
+      <div class="fp-grid" id="fp-display"></div>
+    </div>
+    <div class="sec reveal" style="margin-top:24px">
+      <p class="sec-label">02 // Hardware Sensors</p>
+      <div class="ip-grid">
+        <div class="ip-card">
+          <div class="ip-card-label">Battery</div>
+          <div class="battery-wrap" id="bat-wrap" style="margin-top:6px">
+            <div class="battery-icon"><div class="battery-fill" id="bat-fill" style="width:0%;background:var(--green)"></div></div>
+            <span class="battery-val" id="bat-pct">—</span>
+            <span class="battery-charging" id="bat-charge"></span>
+          </div>
+        </div>
+        <div class="ip-card">
+          <div class="ip-card-label">Network Type</div>
+          <div style="margin-top:6px;display:flex;align-items:center;gap:10px">
+            <div class="conn-bars" id="conn-bars">
+              <div class="conn-bar" style="height:6px"></div>
+              <div class="conn-bar" style="height:10px"></div>
+              <div class="conn-bar" style="height:14px"></div>
+              <div class="conn-bar" style="height:18px"></div>
+            </div>
+            <span class="battery-val" id="conn-type">—</span>
+          </div>
+          <div class="ip-card-sub" id="conn-speed">—</div>
+        </div>
+        <div class="ip-card">
+          <div class="ip-card-label">Memory (RAM)</div>
+          <div class="ip-card-val" id="hw-mem">—</div>
+          <div class="ip-card-sub" id="hw-cores">—</div>
+        </div>
+        <div class="ip-card">
+          <div class="ip-card-label">Device Motion</div>
+          <div class="ip-card-val" id="motion-val">—</div>
+          <div class="ip-card-sub" id="motion-sub">tap enable in settings on mobile</div>
+        </div>
+        <div class="ip-card">
+          <div class="ip-card-label">Screen</div>
+          <div class="ip-card-val" id="hw-screen">—</div>
+          <div class="ip-card-sub" id="hw-dpr">—</div>
+        </div>
+        <div class="ip-card">
+          <div class="ip-card-label">Audio Fingerprint</div>
+          <div class="ip-card-val" id="fp-audio">Computing...</div>
+          <div class="ip-card-sub">unique oscillator hash</div>
+        </div>
+      </div>
+    </div>
+    <div class="sec reveal" style="margin-top:24px">
+      <p class="sec-label">03 // Permissions State</p>
+      <div class="ip-grid" id="perms-grid"></div>
+    </div>
+  </div>
+
+  <!-- ══════════════════ SOCIAL PANEL ══════════════════ -->
+  <div class="panel" id="panel-social">
+    <div class="social-form reveal">
+      <h3>SOCIAL LOOKUP ENGINE</h3>
+      <p>Enter a username to check which platforms they exist on, see public profile data, and understand what information is openly available. This demonstrates OSINT (Open Source Intelligence) — the same technique used by data brokers and investigators.</p>
+      <div class="input-row">
+        <div class="input-wrap">
+          <span class="input-prefix">@</span>
+          <input class="social-input" id="usernameInput" type="text" placeholder="username" autocomplete="off" spellcheck="false"/>
+        </div>
+        <button class="lookup-btn" id="lookupBtn" onclick="runLookup()">🔍 Run Lookup</button>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px" id="quick-examples">
+        <span style="font-family:var(--mono);font-size:.56rem;color:var(--muted);letter-spacing:.08em;margin-right:4px">TRY:</span>
+        <button class="result-link" style="cursor:none;font-size:.56rem" onclick="document.getElementById('usernameInput').value='nasa';runLookup()">nasa</button>
+        <button class="result-link" style="cursor:none;font-size:.56rem" onclick="document.getElementById('usernameInput').value='bbc';runLookup()">bbc</button>
+        <button class="result-link" style="cursor:none;font-size:.56rem" onclick="document.getElementById('usernameInput').value='nike';runLookup()">nike</button>
+      </div>
+    </div>
+
+    <div id="lookup-results"></div>
+
+    <div class="social-form reveal" style="background:rgba(255,51,85,.04);border-color:rgba(255,51,85,.15)">
+      <h3 style="color:var(--red);font-size:1.3rem">⚠ WHAT OSINT REVEALS</h3>
+      <p style="margin-bottom:0">Even with <strong style="color:var(--head)">public profiles only</strong>, data brokers can reconstruct: your full name, employer, location history, relationship status, political views, religious beliefs, daily routine, and income bracket — all from freely available information you've posted online.</p>
+    </div>
+  </div>
+
+  <!-- ══════════════════ EXPOSURE PANEL ══════════════════ -->
+  <div class="panel" id="panel-exposure">
+    <div class="sec reveal">
+      <p class="sec-label">01 // What platforms already know about you</p>
+      <div class="ip-grid">
+        <div class="ip-card"><div class="ip-card-label">Google knows</div><div class="ip-card-val" style="font-size:.78rem;color:var(--text);margin-top:6px;line-height:1.5">Every search since account creation, YouTube watch history, location timeline, email contents, calendar events, contacts, purchase history via Gmail receipts</div></div>
+        <div class="ip-card"><div class="ip-card-label">Meta knows</div><div class="ip-card-val" style="font-size:.78rem;color:var(--text);margin-top:6px;line-height:1.5">Shadow profile even without account, face recognition database, relationship graph, political views, off-platform purchases via Pixel tracking on 8M+ sites</div></div>
+        <div class="ip-card"><div class="ip-card-label">TikTok knows</div><div class="ip-card-val" style="font-size:.78rem;color:var(--text);margin-top:6px;line-height:1.5">Pause patterns, rewatch events, face & voice biometrics, clipboard contents (caught 2020), precise keystroke timing analysis</div></div>
+        <div class="ip-card"><div class="ip-card-label">Your ISP knows</div><div class="ip-card-val" style="font-size:.78rem;color:var(--text);margin-top:6px;line-height:1.5">Every DNS query (site visited), connection timestamps, data volume per destination, can be sold to data brokers in many countries</div></div>
+      </div>
+    </div>
+    <div class="sec reveal" style="margin-top:24px">
+      <p class="sec-label">02 // Data broker profile score</p>
+      <div style="background:var(--card);border:1px solid var(--b2);border-radius:10px;padding:24px">
+        <div style="display:flex;align-items:center;gap:20px;margin-bottom:20px">
+          <div style="font-family:var(--display);font-size:4rem;color:var(--green);line-height:1" id="broker-score">—</div>
+          <div>
+            <div style="font-family:var(--mono);font-size:.6rem;letter-spacing:.12em;color:var(--muted);text-transform:uppercase;margin-bottom:4px">Estimated broker score</div>
+            <div style="font-size:.82rem;color:var(--text)" id="broker-label">Loading your profile data...</div>
+          </div>
+        </div>
+        <div id="broker-factors"></div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- end page -->
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ═══════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════
+const S = {
+  start: Date.now(), time: 0, clicks: 0, scroll: 0,
+  hoverMs: 0, idlePeriods: 0, tabSwitches: 0, rageclicks: 0,
+  interests: {}, cards: new Set(), mouseHistory: [],
+  lastMouse: Date.now(), idleTimer: null, prevClick: null,
+  fingerprint: null, ipData: null, gpsData: null, batteryData: null
+};
+
+// ═══════════════════════════════════════════════
+// CURSOR
+// ═══════════════════════════════════════════════
+const CDot = document.getElementById('C');
+const CRing = document.getElementById('C-ring');
+let mx=0,my=0,rx=0,ry=0;
+document.addEventListener('mousemove', e=>{
+  mx=e.clientX; my=e.clientY;
+  CDot.style.left=mx+'px'; CDot.style.top=my+'px';
+  // Track for speed
+  const now=Date.now();
+  if(S.mouseHistory.length>0){
+    const prev=S.mouseHistory[S.mouseHistory.length-1];
+    const d=Math.sqrt((mx-prev.x)**2+(my-prev.y)**2);
+    const dt=(now-prev.t)/1000;
+    S.mouseHistory.push({x:mx,y:my,t:now,speed:dt>0?d/dt:0});
+  } else S.mouseHistory.push({x:mx,y:my,t:now,speed:0});
+  if(S.mouseHistory.length>200) S.mouseHistory.shift();
+  // Idle reset
+  S.lastMouse=now;
+  clearTimeout(S.idleTimer);
+  S.idleTimer=setTimeout(()=>{S.idlePeriods++;set('s-idle',S.idlePeriods);log('Idle period detected','g');},7000);
+});
+(function animCursor(){
+  rx+=(mx-rx)*.14; ry+=(my-ry)*.14;
+  CRing.style.left=rx+'px'; CRing.style.top=ry+'px';
+  requestAnimationFrame(animCursor);
+})();
+
+// ═══════════════════════════════════════════════
+// HEATMAP
+// ═══════════════════════════════════════════════
+const hc=document.getElementById('heatmap-canvas');
+const hctx=hc.getContext('2d');
+function resizeHC(){hc.width=window.innerWidth;hc.height=window.innerHeight;}
+resizeHC(); window.addEventListener('resize',resizeHC);
+(function drawHeat(){
+  hctx.clearRect(0,0,hc.width,hc.height);
+  S.mouseHistory.forEach(p=>{
+    const y=p.y-window.scrollY;
+    if(y<-40||y>hc.height+40) return;
+    const g=hctx.createRadialGradient(p.x,y,0,p.x,y,24);
+    g.addColorStop(0,'rgba(0,255,136,.05)');
+    g.addColorStop(1,'rgba(0,255,136,0)');
+    hctx.fillStyle=g; hctx.beginPath(); hctx.arc(p.x,y,24,0,Math.PI*2); hctx.fill();
+  });
+  requestAnimationFrame(drawHeat);
+})();
+
+// ═══════════════════════════════════════════════
+// HELPERS
+// ═══════════════════════════════════════════════
+function set(id,v){const el=document.getElementById(id);if(el) el.textContent=v;}
+function setInner(id,h){const el=document.getElementById(id);if(el) el.innerHTML=h;}
+function fmt(n){return n<1000?n.toString():n<1000000?(n/1000).toFixed(1)+'K':(n/1000000).toFixed(2)+'M';}
+const tlEl=document.getElementById('tl');
+function log(msg,cls=''){
+  const t=S.time, ts=t<60?'0:'+String(t).padStart(2,'0'):Math.floor(t/60)+':'+String(t%60).padStart(2,'0');
+  const d=document.createElement('div'); d.className='tl-item';
+  d.innerHTML=`<div class="tl-dot ${cls}"></div><div><div class="tl-ts">${ts}</div><div class="tl-msg">${msg}</div></div>`;
+  tlEl.insertBefore(d,tlEl.firstChild);
+  if(tlEl.children.length>15) tlEl.removeChild(tlEl.lastChild);
+}
+const lvl=v=>v<.2?'Very Low':v<.4?'Low':v<.6?'Medium':v<.8?'High':'Very High';
+
+// ═══════════════════════════════════════════════
+// PROFILE ID
+// ═══════════════════════════════════════════════
+const pid=Math.random().toString(36).substr(2,7).toUpperCase();
+set('pid',pid);
+document.getElementById('avatarEl').textContent=pid[0];
+log('Session started');
+
+// ═══════════════════════════════════════════════
+// TIMER
+// ═══════════════════════════════════════════════
+setInterval(()=>{
+  S.time++;
+  const t=S.time;
+  set('s-time',t<60?t+'s':Math.floor(t/60)+'m '+t%60+'s');
+  if(S.scroll>20&&t>10){
+    const wpm=Math.min(Math.round((S.scroll/100)*1200/(t/60)),600);
+    set('s-read',wpm+' wpm');
+  }
+  // Mouse speed
+  const recent=S.mouseHistory.slice(-10);
+  if(recent.length>0){
+    const avgSpd=Math.round(recent.reduce((a,p)=>a+(p.speed||0),0)/recent.length);
+    set('s-mspeed',avgSpd+' px/s');
+  }
+  updateProfile();
+  updateBrokerScore();
+},1000);
+
+// ═══════════════════════════════════════════════
+// SCROLL
+// ═══════════════════════════════════════════════
+window.addEventListener('scroll',()=>{
+  const d=Math.round((window.scrollY/(document.documentElement.scrollHeight-window.innerHeight||1))*100);
+  S.scroll=Math.max(S.scroll,d||0);
+  set('s-scroll',S.scroll+'%');
+  if(S.scroll>=50&&S.scroll<52) log('Reached 50% scroll','g');
+  if(S.scroll>=90) log('Full page read!','g');
+});
+
+// ═══════════════════════════════════════════════
+// CLICKS
+// ═══════════════════════════════════════════════
+document.addEventListener('click',e=>{
+  S.clicks++;
+  set('s-clicks',S.clicks);
+  // Rage click detection
+  const now=Date.now();
+  if(S.prevClick&&(now-S.prevClick)<600){S.rageclicks++;set('s-rage',S.rageclicks);if(S.rageclicks===1)log('Rage click detected!','r');}
+  S.prevClick=now;
+});
+
+// ═══════════════════════════════════════════════
+// TAB VISIBILITY
+// ═══════════════════════════════════════════════
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){S.tabSwitches++;set('s-tabs',S.tabSwitches);log('Left page','r');}
+  else log('Returned');
+});
+
+// ═══════════════════════════════════════════════
+// NAV TABS
+// ═══════════════════════════════════════════════
+document.querySelectorAll('.nav-tab').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('.nav-tab').forEach(b=>b.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+    btn.classList.add('active');
+    const id='panel-'+btn.dataset.panel;
+    document.getElementById(id).classList.add('active');
+    log('Viewed: '+btn.dataset.panel);
+    // Lazy init
+    if(btn.dataset.panel==='device') initDevice();
+    if(btn.dataset.panel==='location') initLocation();
+    if(btn.dataset.panel==='exposure') updateBrokerScore();
+    revealAll();
+  });
+});
+
+// ═══════════════════════════════════════════════
+// TOPIC CARDS
+// ═══════════════════════════════════════════════
+document.querySelectorAll('.tcard[data-topic]').forEach(card=>{
+  const topic=card.dataset.topic, cat=card.dataset.cat, cpm=parseFloat(card.dataset.cpm);
+  const bar=card.querySelector('.hover-bar'), timerEl=card.querySelector('.hover-timer');
+  let hs=null, hi=null;
+
+  card.addEventListener('mouseenter',()=>{
+    hs=Date.now(); S.cards.add(topic); set('s-cards',S.cards.size);
+    hi=setInterval(()=>{
+      const ms=Date.now()-hs, pct=Math.min((ms/3000)*100,100);
+      bar.style.width=pct+'%'; bar.style.opacity='1';
+      timerEl.textContent=(ms/1000).toFixed(1)+'s hover';
+    },50);
+  });
+  card.addEventListener('mouseleave',()=>{
+    if(hs){const dur=Date.now()-hs;S.hoverMs+=dur;set('s-hover',(S.hoverMs/1000).toFixed(1)+'s');if(!S.interests[topic])S.interests[topic]={clicks:0,ms:0,cat,cpm};S.interests[topic].ms+=dur;}
+    clearInterval(hi); hs=null; bar.style.width='0'; bar.style.opacity='0'; timerEl.textContent='';
+  });
+  card.addEventListener('click',()=>{
+    if(!S.interests[topic])S.interests[topic]={clicks:0,ms:0,cat,cpm};
+    S.interests[topic].clicks++;
+    card.classList.add('sel');
+    log('Clicked: '+topic);
+    updateProfile();
+  });
+});
+
+// ═══════════════════════════════════════════════
+// UPDATE PROFILE SIDEBAR
+// ═══════════════════════════════════════════════
+const adMap={
+  tech:['In-Market: Electronics','Affinity: Tech Enthusiast','B2B Decision Maker'],
+  health:['In-Market: Health Products','High-Value: Insurance','Life Events: New Parent'],
+  finance:['High-Value: Financial Services','In-Market: Loans','Crypto Interest','High Income'],
+  entertainment:['Affinity: Gamer','Streaming User','Youth Demographic'],
+  lifestyle:['Affinity: Shopper','Travel Intent','In-Market: Luxury Goods'],
+  news:['Political Interest','News Reader','Civic Engaged'],
+};
+const barColors=['var(--green)','var(--purple)','var(--gold)','var(--red)','var(--cyan)','var(--orange)','#ff6eb4','#5af'];
+
+function updateProfile(){
+  const topics=Object.keys(S.interests);
+  const score=S.clicks*12+S.time*.5+S.scroll*.8+S.hoverMs/200;
+  const pct=Math.min(Math.round((score/500)*100),100);
+  set('scoreVal',Math.round(score));
+  set('pctVal',pct+'%');
+  set('pstatus',pct<20?'Building...':pct<50?'Partial':pct<80?'Detailed':'Full profile');
+  if(topics.length>0){
+    const avgCpm=topics.reduce((a,t)=>a+S.interests[t].cpm,0)/topics.length;
+    set('cpmVal','$'+avgCpm.toFixed(2));
+  }
+  // Interest bars
+  if(topics.length>0){
+    const sc=t=>S.interests[t].clicks*60+S.interests[t].ms/50;
+    const max=Math.max(...topics.map(sc));
+    const sorted=[...topics].sort((a,b)=>sc(b)-sc(a));
+    setInner('ibars',sorted.map((t,i)=>{
+      const p=max>0?Math.round((sc(t)/max)*100):0;
+      return `<div class="ibar"><div class="ibar-top"><span class="ibar-name">${t}</span><span class="ibar-pct">${p}%</span></div><div class="ibar-track"><div class="ibar-fill" style="width:${p}%;background:${barColors[i%barColors.length]}"></div></div></div>`;
+    }).join(''));
+  }
+  // Ad tags
+  const cats=new Set(topics.map(t=>S.interests[t].cat));
+  let tags=[];
+  cats.forEach(c=>(adMap[c]||[]).forEach((l,j)=>tags.push(`<span class="atag t${j===0?1:j===1?2:3}">${l}</span>`)));
+  setInner('adpool',tags.length?tags.join(''):' <span style="color:var(--muted);font-size:.72rem">None yet</span>');
+  // Psychographic
+  const er=Math.min(score/400,1), cr=Math.min(topics.length/10,1);
+  const spr=Math.min((S.interests.Finance?.clicks||0)*.3+(S.interests.Technology?.clicks||0)*.15+(S.interests.Travel?.clicks||0)*.2+(S.interests.Fashion?.clicks||0)*.2,1);
+  const ir=Math.min((S.time>5?S.clicks/(S.time/5):0)/3,1);
+  [['py-eng',er,'var(--green)'],['py-cur',cr,'var(--purple)'],['py-sp',spr,'var(--gold)'],['py-imp',ir,'var(--red)']].forEach(([id,v,col])=>{
+    set(id,lvl(v));
+    const el=document.getElementById(id+'-b');
+    if(el){el.style.width=Math.round(v*100)+'%'; el.style.background=col;}
+  });
+}
+
+// ═══════════════════════════════════════════════
+// DEVICE FINGERPRINT
+// ═══════════════════════════════════════════════
+function getCanvasHash(){
+  try{const c=document.createElement('canvas');c.width=200;c.height=50;const x=c.getContext('2d');x.textBaseline='top';x.font='14px serif';x.fillStyle='#f80';x.fillRect(60,1,100,20);x.fillStyle='#05f';x.fillText('fingerprint',2,15);x.fillStyle='rgba(100,200,0,.7)';x.fillText('data',4,25);return btoa(c.toDataURL().slice(-50)).slice(0,16);}catch(e){return 'blocked';}
+}
+function getWebGL(){
+  try{const c=document.createElement('canvas');const g=c.getContext('webgl')||c.getContext('experimental-webgl');if(!g)return'No WebGL';const e=g.getExtension('WEBGL_debug_renderer_info');return e?g.getParameter(e.UNMASKED_RENDERER_WEBGL).substring(0,32):'Hidden';}catch(e){return'Blocked';}
+}
+async function getAudioFP(){
+  try{
+    const ac=new (window.AudioContext||window.webkitAudioContext)({sampleRate:44100});
+    const osc=ac.createOscillator(), anal=ac.createAnalyser(), gain=ac.createGain();
+    gain.gain.value=0; osc.connect(anal); anal.connect(gain); gain.connect(ac.destination);
+    osc.type='triangle'; osc.frequency.value=10000; osc.start(0);
+    await new Promise(r=>setTimeout(r,100));
+    const buf=new Float32Array(anal.frequencyBinCount); anal.getFloatFrequencyData(buf);
+    osc.stop(); await ac.close();
+    let hash=0; for(let i=0;i<buf.length;i++) hash=(hash*31+Math.abs(buf[i]*1000)|0)&0xffffffff;
+    return Math.abs(hash).toString(16).toUpperCase().padStart(8,'0');
+  }catch(e){return 'Blocked';}
+}
+
+let deviceInited=false;
+async function initDevice(){
+  if(deviceInited) return; deviceInited=true;
+  const nav=navigator, sc=screen;
+  const ch=getCanvasHash(), wgl=getWebGL();
+  const lang=nav.languages?nav.languages.join(','):nav.language;
+  const ua=nav.userAgent;
+  const mobile=/Mobi|Android/i.test(ua);
+  const data=[
+    ['Screen',sc.width+'×'+sc.height],
+    ['Viewport',window.innerWidth+'×'+window.innerHeight],
+    ['Colour Depth',sc.colorDepth+'bit'],
+    ['Pixel Ratio',window.devicePixelRatio||1],
+    ['Timezone',Intl.DateTimeFormat().resolvedOptions().timeZone],
+    ['Language(s)',lang.substring(0,20)],
+    ['Platform',(nav.userAgentData?.platform||nav.platform||'—').substring(0,16)],
+    ['CPU Cores',nav.hardwareConcurrency||'—'],
+    ['Touch Points',nav.maxTouchPoints||'0'],
+    ['Device Type',mobile?'Mobile':'Desktop'],
+    ['Do Not Track',nav.doNotTrack||'Not set'],
+    ['Cookies',nav.cookieEnabled?'Enabled':'Blocked'],
+    ['Canvas Hash',ch,'green'],
+    ['WebGL GPU',wgl.substring(0,22),'gold'],
+  ];
+  setInner('fp-display',data.map(([k,v,cls=''])=>`<div class="fp-row"><div class="fp-key">${k}</div><div class="fp-val ${cls}">${v}</div></div>`).join(''));
+  // Compute final FP ID
+  const raw=`${sc.width}${sc.height}${lang}${nav.hardwareConcurrency}${sc.colorDepth}${window.devicePixelRatio}${Intl.DateTimeFormat().resolvedOptions().timeZone}${ch}`;
+  let hash=0; for(let i=0;i<raw.length;i++){hash=((hash<<5)-hash)+raw.charCodeAt(i);hash|=0;}
+  S.fingerprint=Math.abs(hash).toString(16).toUpperCase().padStart(8,'0');
+  // Audio
+  const audio=await getAudioFP();
+  set('fp-audio',audio);
+  // Battery
+  if('getBattery' in navigator){
+    navigator.getBattery().then(b=>{
+      S.batteryData=b;
+      updateBattery(b);
+      b.addEventListener('levelchange',()=>updateBattery(b));
+      b.addEventListener('chargingchange',()=>updateBattery(b));
+    });
+  } else { set('bat-pct','N/A'); }
+  // Network
+  const conn=navigator.connection||navigator.mozConnection||navigator.webkitConnection;
+  if(conn){
+    const type=conn.effectiveType||conn.type||'—';
+    set('conn-type',type.toUpperCase());
+    set('conn-speed',conn.downlink?conn.downlink+'Mbps est.':'—');
+    const bars=document.querySelectorAll('.conn-bar');
+    const strength={'slow-2g':1,'2g':1,'3g':2,'4g':3,'wifi':4,'ethernet':4}[type]||2;
+    bars.forEach((b,i)=>b.classList.toggle('active',i<strength));
+  } else { set('conn-type','Unknown'); }
+  // Hardware
+  set('hw-mem',(navigator.deviceMemory||'?')+'GB RAM');
+  set('hw-cores',(navigator.hardwareConcurrency||'?')+' CPU cores');
+  set('hw-screen',sc.width+'×'+sc.height+' @ '+Math.round(sc.width*sc.height/1e6*10)/10+'MP');
+  set('hw-dpr','Pixel ratio: '+(window.devicePixelRatio||1)+'x');
+  // Permissions
+  const perms=['camera','microphone','geolocation','notifications','clipboard-read'];
+  const pg=document.getElementById('perms-grid');
+  perms.forEach(async p=>{
+    try{
+      const r=await navigator.permissions.query({name:p});
+      const card=document.createElement('div'); card.className='ip-card';
+      const col=r.state==='granted'?'var(--red)':r.state==='denied'?'var(--muted)':'var(--gold)';
+      card.innerHTML=`<div class="ip-card-label">${p}</div><div class="ip-card-val" style="color:${col};margin-top:4px;font-size:.85rem">${r.state.toUpperCase()}</div>`;
+      if(pg) pg.appendChild(card);
+    }catch(e){}
+  });
+  // DeviceOrientation
+  if(window.DeviceOrientationEvent){
+    window.addEventListener('deviceorientation',e=>{
+      if(e.alpha!==null){
+        set('motion-val',`α:${Math.round(e.alpha||0)} β:${Math.round(e.beta||0)}`);
+        set('motion-sub',`γ: ${Math.round(e.gamma||0)}° — device tilted`);
+      }
+    },{once:false});
+    set('motion-val','Available'); set('motion-sub','Tilt your device');
+  } else { set('motion-val','Not available'); }
+}
+
+function updateBattery(b){
+  const pct=Math.round(b.level*100);
+  const fill=document.getElementById('bat-fill');
+  const col=pct>60?'var(--green)':pct>20?'var(--gold)':'var(--red)';
+  if(fill){fill.style.width=pct+'%';fill.style.background=col;}
+  set('bat-pct',pct+'%');
+  set('bat-charge',b.charging?'⚡ Charging':'🔋 On battery');
+}
+
+// ═══════════════════════════════════════════════
+// LOCATION
+// ═══════════════════════════════════════════════
+let locInited=false, ipLoaded=false;
+function initLocation(){
+  if(!ipLoaded) fetchIPData();
+}
+
+async function fetchIPData(){
+  ipLoaded=true;
+  try{
+    const r=await fetch('https://ipapi.co/json/');
+    const d=await r.json();
+    S.ipData=d;
+    set('ip-addr',d.ip||'—');
+    set('ip-city',(d.city||'—')+', '+(d.region||'—'));
+    set('ip-country',d.country_name||'—');
+    set('ip-org',d.org||d.asn||'—');
+    set('ip-tz',d.timezone||'—');
+    set('ip-currency',(d.currency||'—')+' — '+(d.currency_name||''));
+    set('ip-asn',d.asn||'—');
+    log('IP data retrieved: '+d.city);
+    // Auto-show IP location on map
+    if(d.latitude&&d.longitude) showIPOnMap(d);
+  }catch(e){
+    set('ip-addr','Fetch blocked (CORS)');
+  }
+}
+
+let leafletMap=null;
+function showIPOnMap(d){
+  const locUI=document.getElementById('loc-ui');
+  const prompt=document.getElementById('loc-prompt');
+  if(prompt) prompt.style.display='none';
+  // Build map container if not there
+  let mapWrap=document.getElementById('map-container');
+  if(!mapWrap){
+    mapWrap=document.createElement('div');
+    mapWrap.id='map-container'; mapWrap.className='map-wrap';
+    mapWrap.innerHTML=`
+      <div id="map"></div>
+      <div class="map-overlay" id="map-info">
+        <p>Location</p><span id="map-loc-text">Loading...</span>
+      </div>
+      <div class="map-accuracy" id="map-acc">
+        <p>Accuracy</p><span id="map-acc-val">IP estimate</span>
+      </div>
+    `;
+    locUI.appendChild(mapWrap);
+  }
+  // Init Leaflet
+  if(!leafletMap){
+    leafletMap=L.map('map',{zoomControl:true,attributionControl:false}).setView([d.latitude,d.longitude],10);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:19}).addTo(leafletMap);
+  } else { leafletMap.setView([d.latitude,d.longitude],10); }
+  // IP circle
+  const circle=L.circle([d.latitude,d.longitude],{radius:5000,color:'#00ff88',fillColor:'#00ff88',fillOpacity:.08,weight:1.5}).addTo(leafletMap);
+  L.marker([d.latitude,d.longitude],{
+    icon:L.divIcon({className:'',html:'<div style="width:16px;height:16px;border-radius:50%;background:rgba(0,255,136,.3);border:2px solid #00ff88;box-shadow:0 0 12px #00ff88"></div>',iconSize:[16,16],iconAnchor:[8,8]})
+  }).addTo(leafletMap);
+  set('map-loc-text',(d.city||'Unknown')+', '+(d.country_name||''));
+  // Show GPS button over map
+  if(!document.getElementById('gps-over-btn')){
+    const btn=document.createElement('button');
+    btn.id='gps-over-btn'; btn.className='loc-btn';
+    btn.style='position:absolute;bottom:12px;left:50%;transform:translateX(-50%);z-index:500';
+    btn.textContent='📍 Get Precise GPS Location';
+    btn.onclick=requestGPS;
+    mapWrap.appendChild(btn);
+  }
+}
+
+function requestGPS(){
+  if(!navigator.geolocation){alert('Geolocation not supported');return;}
+  const btn=document.getElementById('gps-over-btn')||document.getElementById('loc-btn');
+  if(btn){btn.disabled=true;btn.textContent='⏳ Requesting...';}
+  navigator.geolocation.getCurrentPosition(pos=>{
+    S.gpsData=pos.coords;
+    const {latitude:lat,longitude:lng,accuracy}=pos.coords;
+    if(leafletMap){
+      leafletMap.setView([lat,lng],16);
+      // Remove old markers, add precise one
+      L.circle([lat,lng],{radius:accuracy,color:'#00d4ff',fillColor:'#00d4ff',fillOpacity:.1,weight:1}).addTo(leafletMap);
+      L.marker([lat,lng],{
+        icon:L.divIcon({className:'',html:'<div style="width:20px;height:20px;border-radius:50%;background:rgba(0,212,255,.4);border:2px solid #00d4ff;box-shadow:0 0 16px #00d4ff"></div>',iconSize:[20,20],iconAnchor:[10,10]})
+      }).addTo(leafletMap).bindPopup(`<div style="font-family:monospace;font-size:11px;color:#000">GPS: ${lat.toFixed(5)}, ${lng.toFixed(5)}<br>±${Math.round(accuracy)}m</div>`).openPopup();
+      set('map-acc-val','±'+Math.round(accuracy)+'m GPS');
+    }
+    if(btn){btn.textContent='✅ GPS Acquired'; btn.style.background='rgba(0,212,255,.15)';}
+    log('GPS acquired: ±'+Math.round(accuracy)+'m','g');
+    // Update profile lat/lng display
+    const locInfo=document.getElementById('map-loc-text');
+    if(locInfo) locInfo.textContent=lat.toFixed(4)+', '+lng.toFixed(4)+' (precise)';
+  },err=>{
+    if(btn){btn.disabled=false;btn.textContent='📍 GPS Denied — retry';}
+    log('GPS denied by user','r');
+  },{enableHighAccuracy:true,timeout:15000,maximumAge:0});
+}
+
+// ═══════════════════════════════════════════════
+// SOCIAL LOOKUP
+// ═══════════════════════════════════════════════
+async function runLookup(){
+  const username=document.getElementById('usernameInput').value.trim().toLowerCase().replace('@','');
+  if(!username||username.length<2) return;
+  const btn=document.getElementById('lookupBtn');
+  btn.disabled=true; btn.textContent='🔍 Scanning...';
+  const results=document.getElementById('lookup-results');
+  // Loading card
+  results.innerHTML=`<div class="result-card" style="text-align:center;padding:32px"><div class="spin" style="margin:0 auto 12px"></div><div style="font-family:var(--mono);font-size:.65rem;color:var(--muted);letter-spacing:.1em;text-transform:uppercase">Querying platforms for @${username}</div></div>`;
+  log('Social lookup: @'+username);
+
+  // Platforms to check with open-access profile URL patterns
+  const platforms=[
+    {name:'Instagram',url:`https://www.instagram.com/${username}/`,icon:'📸',checkUrl:`https://www.instagram.com/${username}/`,note:'Photo & video sharing — check public profile'},
+    {name:'GitHub',url:`https://github.com/${username}`,icon:'💻',checkUrl:`https://api.github.com/users/${username}`,api:true,type:'github'},
+    {name:'Twitter/X',url:`https://x.com/${username}`,icon:'🐦',checkUrl:null,note:'Check manually'},
+    {name:'TikTok',url:`https://www.tiktok.com/@${username}`,icon:'🎵',checkUrl:null,note:'Short video platform'},
+    {name:'Snapchat',url:`https://www.snapchat.com/add/${username}`,icon:'👻',checkUrl:null,note:'Ephemeral messaging'},
+    {name:'Reddit',url:`https://www.reddit.com/user/${username}`,icon:'🤖',checkUrl:`https://www.reddit.com/user/${username}/about.json`,api:true,type:'reddit'},
+    {name:'YouTube',url:`https://www.youtube.com/@${username}`,icon:'▶️',checkUrl:null,note:'Video channel'},
+    {name:'Pinterest',url:`https://pinterest.com/${username}`,icon:'📌',checkUrl:null,note:'Image boards'},
+  ];
+
+  // Try real API calls where CORS allows
+  const apiResults={};
+  const apis=platforms.filter(p=>p.api);
+  await Promise.all(apis.map(async p=>{
+    try{
+      const r=await fetch(p.checkUrl,{headers:p.type==='github'?{'User-Agent':'Mozilla/5.0'}:{}});
+      if(r.ok){apiResults[p.type]=await r.json();}
+    }catch(e){}
+  }));
+
+  await new Promise(r=>setTimeout(r,1200)); // Realistic delay
+
+  let html='';
+
+  // GitHub real data
+  if(apiResults.github){
+    const g=apiResults.github;
+    html+=`<div class="result-card">
+      <div class="result-card-head">
+        <div class="result-avatar"><img src="${g.avatar_url}" onerror="this.parentElement.textContent='${(username[0]||'?').toUpperCase()}'"></div>
+        <div>
+          <div class="result-name">${g.name||username}</div>
+          <div class="result-handle">@${g.login} — GitHub</div>
+        </div>
+        <span class="result-platform">💻 GITHUB — REAL DATA</span>
+      </div>
+      <div class="result-grid">
+        <div class="result-stat"><span class="result-stat-val">${fmt(g.public_repos||0)}</span><span class="result-stat-label">Repos</span></div>
+        <div class="result-stat"><span class="result-stat-val">${fmt(g.followers||0)}</span><span class="result-stat-label">Followers</span></div>
+        <div class="result-stat"><span class="result-stat-val">${fmt(g.following||0)}</span><span class="result-stat-label">Following</span></div>
+      </div>
+      ${g.bio?`<div class="result-fact">${g.bio}</div>`:''}
+      ${g.location?`<div class="result-fact">📍 Location listed as: <strong style="color:var(--head)">${g.location}</strong></div>`:''}
+      ${g.company?`<div class="result-fact">🏢 Works at: <strong style="color:var(--head)">${g.company}</strong></div>`:''}
+      ${g.blog?`<div class="result-fact">🔗 Website: <a href="${g.blog}" target="_blank" style="color:var(--cyan);text-decoration:none">${g.blog}</a></div>`:''}
+      ${g.email?`<div class="result-fact" style="color:var(--red)">📧 Public email: <strong>${g.email}</strong></div>`:''}
+      <div class="result-fact">📅 Joined GitHub: ${new Date(g.created_at).toLocaleDateString('en-GB',{month:'long',year:'numeric'})}</div>
+      <div class="result-fact">⏱ Last active: ${new Date(g.updated_at).toLocaleDateString()}</div>
+      <div class="result-links">
+        <a class="result-link" href="https://github.com/${g.login}" target="_blank">View Profile →</a>
+        <a class="result-link" href="https://github.com/${g.login}?tab=repositories" target="_blank">Repositories →</a>
+      </div>
+      <div class="result-disclaimer">✅ This is <strong>real public data</strong> retrieved live from the GitHub API. No login required — all freely accessible.</div>
+    </div>`;
+  }
+
+  // Reddit real data
+  if(apiResults.reddit){
+    const r=apiResults.reddit.data;
+    const karma=(r.link_karma||0)+(r.comment_karma||0);
+    const created=new Date(r.created_utc*1000);
+    const ageYrs=((Date.now()-created)/(1000*60*60*24*365)).toFixed(1);
+    html+=`<div class="result-card">
+      <div class="result-card-head">
+        <div class="result-avatar">${(username[0]||'?').toUpperCase()}</div>
+        <div>
+          <div class="result-name">u/${r.name}</div>
+          <div class="result-handle">Reddit — ${ageYrs}yr account</div>
+        </div>
+        <span class="result-platform">🤖 REDDIT — REAL DATA</span>
+      </div>
+      <div class="result-grid">
+        <div class="result-stat"><span class="result-stat-val">${fmt(r.link_karma||0)}</span><span class="result-stat-label">Post Karma</span></div>
+        <div class="result-stat"><span class="result-stat-val">${fmt(r.comment_karma||0)}</span><span class="result-stat-label">Comment Karma</span></div>
+        <div class="result-stat"><span class="result-stat-val">${fmt(karma)}</span><span class="result-stat-label">Total Karma</span></div>
+      </div>
+      <div class="result-fact">📅 Account created: ${created.toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})}</div>
+      ${r.is_gold?`<div class="result-fact" style="color:var(--gold)">⭐ Reddit Premium member</div>`:''}
+      ${r.has_verified_email?`<div class="result-fact">✅ Email verified</div>`:''}
+      <div class="result-links">
+        <a class="result-link" href="https://reddit.com/user/${r.name}" target="_blank">View Profile →</a>
+        <a class="result-link" href="https://reddit.com/user/${r.name}/submitted" target="_blank">Posts →</a>
+        <a class="result-link" href="https://reddit.com/user/${r.name}/comments" target="_blank">Comments →</a>
+      </div>
+      <div class="result-disclaimer">✅ <strong>Real data</strong> from Reddit's public JSON API. Anyone can access this without logging in.</div>
+    </div>`;
+  }
+
+  // If neither found
+  if(!apiResults.github&&!apiResults.reddit){
+    html+=`<div class="result-card">
+      <div style="text-align:center;padding:12px">
+        <div style="font-family:var(--display);font-size:1.4rem;color:var(--muted);margin-bottom:8px">No public API data found</div>
+        <div style="font-size:.8rem;color:var(--muted)">@${username} was not found on GitHub or Reddit's public APIs (these are the only platforms that allow CORS-free lookups from browsers). Check the links below to search manually.</div>
+      </div>
+    </div>`;
+  }
+
+  // Always show platform link matrix
+  html+=`<div class="result-card">
+    <div class="result-card-head">
+      <div class="result-avatar" style="background:linear-gradient(135deg,var(--purple),var(--red))">${(username[0]||'?').toUpperCase()}</div>
+      <div><div class="result-name">@${username}</div><div class="result-handle">Platform presence check</div></div>
+    </div>
+    <p style="font-size:.78rem;color:var(--muted);margin-bottom:12px;line-height:1.5">These are direct profile URLs for <strong style="color:var(--head)">@${username}</strong> across platforms. If the link opens a valid profile page, the username exists there.</p>
+    <div class="result-links">
+      ${platforms.map(p=>`<a class="result-link" href="${p.url}" target="_blank">${p.icon} ${p.name} →</a>`).join('')}
+    </div>
+    <div class="result-warning"><strong>⚠ OSINT Insight:</strong> Data brokers run automated scripts checking 200+ platforms simultaneously. They cross-reference usernames, profile photos (reverse image search), writing style, and posting times to build a complete dossier without any hacking involved.</div>
+  </div>`;
+
+  results.innerHTML=html;
+  btn.disabled=false; btn.textContent='🔍 Run Lookup';
+}
+
+// ═══════════════════════════════════════════════
+// BROKER SCORE
+// ═══════════════════════════════════════════════
+function updateBrokerScore(){
+  const factors=[];
+  let score=200; // baseline everyone has
+  factors.push({label:'Baseline profile',val:'+200',note:'Every adult in most countries has a data broker file'});
+  if(S.ipData){score+=50;factors.push({label:'IP + ISP identified',val:'+50',note:S.ipData.ip});}
+  if(S.gpsData){score+=120;factors.push({label:'GPS location captured',val:'+120',note:`${S.gpsData.latitude.toFixed(4)}, ${S.gpsData.longitude.toFixed(4)}`});}
+  if(S.fingerprint){score+=80;factors.push({label:'Device fingerprinted',val:'+80',note:'ID: '+S.fingerprint});}
+  if(S.batteryData){score+=20;factors.push({label:'Battery data exposed',val:'+20',note:Math.round(S.batteryData.level*100)+'% battery'});}
+  const topicCount=Object.keys(S.interests).length;
+  if(topicCount>0){const pts=topicCount*25;score+=pts;factors.push({label:'Interest profile built',val:`+${pts}`,note:topicCount+' interests inferred'});}
+  if(S.clicks>5){score+=30;factors.push({label:'Click pattern recorded',val:'+30',note:S.clicks+' clicks tracked'});}
+  if(S.tabSwitches>0){score+=15;factors.push({label:'Attention span measured',val:'+15',note:S.tabSwitches+' tab switch(es)'});}
+  score=Math.min(score,950);
+  set('broker-score',score);
+  set('broker-label',score<300?'Thin profile — limited online activity':score<500?'Moderate profile — typical internet user':score<700?'Rich profile — high value advertising target':'Premium profile — you are very trackable');
+  setInner('broker-factors',factors.map(f=>`
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;padding:8px 0;border-bottom:1px solid rgba(0,255,136,.05)">
+      <div>
+        <div style="font-size:.78rem;color:var(--text)">${f.label}</div>
+        <div style="font-family:var(--mono);font-size:.62rem;color:var(--muted)">${f.note}</div>
+      </div>
+      <span style="font-family:var(--mono);font-size:.78rem;color:var(--green);flex-shrink:0;margin-left:12px">${f.val}</span>
+    </div>
+  `).join(''));
+}
+
+// ═══════════════════════════════════════════════
+// REVEAL ON SCROLL
+// ═══════════════════════════════════════════════
+const obs=new IntersectionObserver(e=>e.forEach(r=>{if(r.isIntersecting){r.target.classList.add('on');obs.unobserve(r.target);}}),{threshold:.06});
+function revealAll(){document.querySelectorAll('.reveal:not(.on)').forEach(r=>obs.observe(r));}
+revealAll();
+
+// ═══════════════════════════════════════════════
+// AUTO-INIT
+// ═══════════════════════════════════════════════
+// Fetch IP data in background immediately
+setTimeout(fetchIPData,500);
+// Init device fingerprint silently
+setTimeout(()=>{
+  if(!deviceInited) initDevice();
+},1000);
+// Username input — search on Enter
+document.getElementById('usernameInput')?.addEventListener('keydown',e=>{if(e.key==='Enter') runLookup();});
+</script>
+</body>
+</html>
